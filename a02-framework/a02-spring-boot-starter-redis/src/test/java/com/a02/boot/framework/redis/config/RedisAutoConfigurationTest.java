@@ -2,6 +2,8 @@ package com.a02.boot.framework.redis.config;
 
 import com.a02.boot.framework.redis.config.properties.RedissonProperties;
 import org.junit.jupiter.api.Test;
+import org.redisson.client.codec.StringCodec;
+import org.redisson.codec.CompositeCodec;
 import org.redisson.config.Config;
 import org.redisson.config.ConfigSupport;
 import org.redisson.config.ReadMode;
@@ -9,6 +11,7 @@ import org.redisson.config.SubscriptionMode;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
+import java.io.IOException;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -26,6 +29,37 @@ public class RedisAutoConfigurationTest {
         var binder = new Binder(new MapConfigurationPropertySource(settings));
         var properties = binder.bind("redisson", RedissonProperties.class).get();
         new RedisAutoConfiguration().redissonCustomizer(properties).customize(config);
+    }
+
+    @Test
+    void keepsExplicitYamlCodecOnRequestAndStillAppliesOtherSettings() throws IOException {
+        var config = Config.fromYAML("""
+                singleServerConfig:
+                  address: "redis://localhost:6379"
+                codec: !<org.redisson.client.codec.StringCodec> {}
+                """);
+        var configured = assertInstanceOf(StringCodec.class, config.getCodec());
+        apply(config, Map.of(
+                "redisson.prefer-configured-codec", "true",
+                "redisson.single-server-config.timeout", "2100"));
+        assertSame(configured, config.getCodec());
+        assertEquals(2100, config.useSingleServer().getTimeout());
+    }
+
+    @Test
+    void keepsExistingA02FormatByDefaultEvenWithAnExplicitCodec() {
+        var config = new Config().setCodec(StringCodec.INSTANCE);
+        apply(config, Map.of("redisson.threads", "2"));
+        assertInstanceOf(CompositeCodec.class, config.getCodec());
+    }
+
+    @Test
+    void fallsBackToA02FormatWhenNoCodecIsConfigured() {
+        var config = new Config();
+        apply(config, Map.of(
+                "redisson.prefer-configured-codec", "true",
+                "redisson.threads", "2"));
+        assertInstanceOf(CompositeCodec.class, config.getCodec());
     }
 
     @Test

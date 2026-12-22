@@ -23,6 +23,12 @@ public class RedissonProperties {
     private String keyPrefix;
 
     /**
+     * 优先使用 Redisson 配置中已有的编解码器。默认关闭，未指定编解码器时仍使用 A02 的 JSON 格式。
+     * 开启前请确认已有数据的编码一致，或使用新的键空间；此开关不会转换存量数据。
+     */
+    private boolean preferConfiguredCodec;
+
+    /**
      * 线程池数量,默认值 = 当前处理核数量 * 2
      */
     private int threads = Runtime.getRuntime().availableProcessors() * 2;

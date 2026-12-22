@@ -41,33 +41,13 @@ public class RedisAutoConfiguration {
     @Bean
     public RedissonAutoConfigurationCustomizer redissonCustomizer(RedissonProperties redissonProperties) {
         return config -> {
-            SimpleModule simpleModule = new SimpleModule();
-            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-            simpleModule.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(formatter));
-            simpleModule.addDeserializer(LocalDateTime.class, new LocalDateTimeDeserializer(formatter));
-
-            JsonMapper jsonMapper = JsonMapper.builder()
-                    .addModule(simpleModule)
-                    .defaultTimeZone(TimeZone.getDefault())
-                    .visibility(PropertyAccessor.ALL, JsonAutoDetect.Visibility.ANY)
-                    .activateDefaultTyping(
-                            BasicPolymorphicTypeValidator.builder()
-                                    .allowIfSubType("com.a02.boot.")
-                                    .allowIfSubType("java.util.")
-                                    .allowIfSubType("java.time.")
-                                    .build(),
-                            ObjectMapper.DefaultTyping.NON_FINAL,
-                            JsonTypeInfo.As.PROPERTY)
-                    .build();
-
-            TypedJsonJacksonCodec jsonCodec = new TypedJsonJacksonCodec(Object.class, jsonMapper);
-            CompositeCodec codec = new CompositeCodec(StringCodec.INSTANCE, jsonCodec, jsonCodec);
-
+            if (!redissonProperties.isPreferConfiguredCodec() || config.getCodec() == null) {
+                config.setCodec(defaultCodec());
+            }
             config.setThreads(redissonProperties.getThreads())
                     .setNettyThreads(redissonProperties.getNettyThreads())
-                    .setUseScriptCache(true)
-                    .setCodec(codec);
-            
+                    .setUseScriptCache(true);
+
             PropertyMapper mapper = PropertyMapper.get().alwaysApplyingWhenNonNull();
             // Spring Boot 已选定连接模式时，只应用对应的参数。空 Config 保留原来的初始化行为。
             boolean modeSelected = config.isSingleConfig() || config.isClusterConfig() || config.isSentinelConfig();
@@ -98,5 +78,29 @@ public class RedisAutoConfiguration {
 
             log.info("初始化Redis配置");
         };
+    }
+
+    private static CompositeCodec defaultCodec() {
+        SimpleModule simpleModule = new SimpleModule();
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        simpleModule.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(formatter));
+        simpleModule.addDeserializer(LocalDateTime.class, new LocalDateTimeDeserializer(formatter));
+
+        JsonMapper jsonMapper = JsonMapper.builder()
+                .addModule(simpleModule)
+                .defaultTimeZone(TimeZone.getDefault())
+                .visibility(PropertyAccessor.ALL, JsonAutoDetect.Visibility.ANY)
+                .activateDefaultTyping(
+                        BasicPolymorphicTypeValidator.builder()
+                                .allowIfSubType("com.a02.boot.")
+                                .allowIfSubType("java.util.")
+                                .allowIfSubType("java.time.")
+                                .build(),
+                        ObjectMapper.DefaultTyping.NON_FINAL,
+                        JsonTypeInfo.As.PROPERTY)
+                .build();
+
+        TypedJsonJacksonCodec jsonCodec = new TypedJsonJacksonCodec(Object.class, jsonMapper);
+        return new CompositeCodec(StringCodec.INSTANCE, jsonCodec, jsonCodec);
     }
 }
